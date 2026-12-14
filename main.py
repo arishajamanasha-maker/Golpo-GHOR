@@ -13,7 +13,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("httpx").setLevel(logging.WARNING)  # keeps the token out of logs
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-AI_API_KEY = "9130772628:AAEPNv8tJmwsUZM3XPP1BozjlbHhV7zYqMs"  # apnar Groq key boshan (repo PRIVATE rakhben)
+AI_API_KEY = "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"  # apnar Groq key boshan (repo PRIVATE rakhben)
 AI_MODEL = "openai/gpt-oss-120b"
 client = AsyncOpenAI(api_key=AI_API_KEY, base_url="https://api.groq.com/openai/v1")
 locks = defaultdict(asyncio.Lock)
