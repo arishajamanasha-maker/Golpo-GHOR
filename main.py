@@ -2,7 +2,6 @@ import asyncio
 import logging
 import os
 from collections import defaultdict
-
 from openai import AsyncOpenAI
 from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Markup, Update
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
@@ -12,7 +11,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("httpx").setLevel(logging.WARNING)  # keeps the token out of logs
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-AI_API_KEY = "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"  # apnar Groq key ei quote er vitore boshan (repo PRIVATE rakhben)
+AI_API_KEY = "9130772628:AAEPNv8tJmwsUZM3XPP1BozjlbHhV7zYqMs"  # apnar Groq key ei quote er vitore boshan (repo PRIVATE rakhben)
 AI_MODEL = "openai/gpt-oss-120b"
 client = AsyncOpenAI(api_key=AI_API_KEY, base_url="https://api.groq.com/openai/v1")
 locks = defaultdict(asyncio.Lock)
@@ -52,6 +51,8 @@ async def save_and_next(message, context, key, value):
     if value:
         info[key] = value[:300]
     if data.get("editing"):
+        if value:
+            data["notes"] = (data.get("notes", []) + [f"{FIELDS[key][0]} is now {value[:300]}"])[-15:]
         data["step"] = None
         await message.reply_text(f"Updated ✅\n\n{summary(info)}\n\nStory te kichu likhun, ba notun kore shuru korte /force")
         return
@@ -64,13 +65,19 @@ async def save_and_next(message, context, key, value):
         await message.reply_text(f"Sob set ✅\n\n{summary(info)}\n\nStory shuru korte /force din.")
 
 
-def system_prompt(info):
+def system_prompt(info, notes):
+    saved = "\n".join(f"- {n}" for n in notes) or "-"
     return (
-        "You are an interactive story writer. Use these details and invent any that are missing.\n"
-        f"{summary(info)}\n"
-        f"Write in {info.get('language') or 'Banglish'}. Keep each part under 250 words, "
-        "stay consistent, never decide the user's actions, and end with a choice or question. "
-        "No sexual content involving anyone under 18."
+        "You write a story exactly as the user directs.\n"
+        f"Settings:\n{summary(info)}\n"
+        f"User's messages, oldest first (newer overrides older and the settings):\n{saved}\n"
+        "Write ONLY what the user asked for. Do not add new characters, events, twists, places or "
+        "backstory on your own, and never decide the next event. If the request is short, keep the "
+        "reply short. If a message asks for a change (name, behavior, genre, style etc.), apply it "
+        "from now on, confirm in one line, and do not continue the story unless asked. "
+        "Never repeat older scenes. "
+        f"Write in {info.get('language') or 'Banglish'} unless the user asks otherwise. "
+        "Give Some Exclusive Story's."
     )
 
 
@@ -83,7 +90,8 @@ async def tell(update, context, user_text, fresh=False):
         try:
             result = await client.chat.completions.create(
                 model=AI_MODEL,
-                messages=[{"role": "system", "content": system_prompt(context.user_data.get("info", {}))}]
+                temperature=0.4,
+                messages=[{"role": "system", "content": system_prompt(context.user_data.get("info", {}), context.user_data.get("notes", []))}]
                 + history[-8:],
             )
             story = result.choices[0].message.content
@@ -111,7 +119,7 @@ async def new(update, context):
 
 async def force(update, context):
     context.user_data["step"] = None
-    await tell(update, context, "Start the story now.", fresh=True)
+    await tell(update, context, "Start the story using only my settings and messages.", fresh=True)
 
 
 async def change(update, context):
@@ -143,10 +151,9 @@ async def text(update, context):
     step = context.user_data.get("step")
     if step:
         await save_and_next(update.message, context, step, update.message.text.strip())
-    elif context.user_data.get("history"):
-        await tell(update, context, update.message.text)
     else:
-        await update.message.reply_text("Age /new diye setup korun, ba sorasori /force din.")
+        context.user_data["notes"] = (context.user_data.get("notes", []) + [update.message.text[:300]])[-15:]
+        await tell(update, context, update.message.text)
 
 
 def main():
